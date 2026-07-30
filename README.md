@@ -75,7 +75,7 @@ Bao gồm 9 bảng dữ liệu liên kết với nhau:
 
 ---
 
-## 🗄 Thiết kế Data Warehouse
+## Thiết kế Data Warehouse
 
 ### Mô hình: Star Schema
 
