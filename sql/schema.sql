@@ -134,9 +134,9 @@ CREATE TABLE fact_orders (
     order_status            VARCHAR(30),        -- delivered, shipped, canceled...
 
     -- Timestamp gốc (giữ lại full timestamp bên cạnh date_key để tính khoảng thời gian giao hàng)
-    order_purchase_timestamp     TIMESTAMP,
-    order_delivered_timestamp    TIMESTAMP,
-    order_estimated_delivery_date TIMESTAMP,
+    order_purchase_timestamp       TIMESTAMP,
+    order_delivered_customer_date  TIMESTAMP,
+    order_estimated_delivery_date  TIMESTAMP,
 
     -- Metadata
     loaded_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP
