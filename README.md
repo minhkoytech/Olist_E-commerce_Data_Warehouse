@@ -1,204 +1,190 @@
-# Tiki_Price_-_Review_Data_Pipeline
-# Tiki Price Data Warehouse
+# Olist E-commerce Data Warehouse
 
-> Hệ thống ETL tự động thu thập, lưu trữ và trực quan hóa biến động giá sản phẩm thương mại điện tử từ Tiki.vn, phục vụ mục đích theo dõi xu hướng giá và hỗ trợ ra quyết định.
+> Thiết kế và triển khai Data Warehouse cho hệ thống phân tích đơn hàng thương mại điện tử, sử dụng dữ liệu thật từ sàn Olist (Brazil). Xây dựng pipeline ETL tự động, orchestrate bằng Airflow, containerize bằng Docker.
 
-![Status](https://img.shields.io/badge/status-in%20progress-yellow)
-![Python](https://img.shields.io/badge/python-3.10-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
+![architecture](docs/architecture.png)
 
 ---
 
-## Overview
-
-Giá sản phẩm trên các sàn thương mại điện tử biến động liên tục do các chương trình flash sale, khuyến mãi theo mùa, và cạnh tranh giữa các nhà bán. Project này xây dựng một **data pipeline end-to-end** để:
-
-- Tự động thu thập dữ liệu giá và đánh giá sản phẩm từ Tiki.vn theo lịch trình hàng ngày
-- Lưu trữ dữ liệu vào một **Data Warehouse** được thiết kế theo mô hình Star Schema
-- Trực quan hóa xu hướng giá, hỗ trợ phân tích biến động theo thời gian
-
-Phạm vi hiện tại: crawl dữ liệu từ **1-2 ngành hàng cụ thể** (VD: điện thoại, đồ gia dụng) để đảm bảo tính khả thi trong thời gian thực hiện.
+## Mục lục
+- [Giới thiệu](#-giới-thiệu)
+- [Kiến trúc hệ thống](#-kiến-trúc-hệ-thống)
+- [Nguồn dữ liệu](#-nguồn-dữ-liệu)
+- [Thiết kế Data Warehouse](#-thiết-kế-data-warehouse)
+- [Công nghệ sử dụng](#-công-nghệ-sử-dụng)
+- [Cài đặt & Chạy project](#-cài-đặt--chạy-project)
+- [Kết quả & Dashboard](#-kết-quả--dashboard)
+- [Khó khăn & Giải pháp](#-khó-khăn--giải-pháp)
+- [Hướng phát triển tiếp theo](#-hướng-phát-triển-tiếp-theo)
+- [Tác giả](#-tác-giả)
 
 ---
 
-## Architecture
+## Giới thiệu
+
+**Bối cảnh:** Các doanh nghiệp thương mại điện tử cần một hệ thống lưu trữ và phân tích dữ liệu tập trung để theo dõi đơn hàng, doanh thu, hành vi khách hàng, và hiệu suất người bán theo thời gian.
+
+**Mục tiêu project:**
+- Xây dựng Data Warehouse theo mô hình Star Schema từ dữ liệu giao dịch e-commerce thực tế
+- Tự động hóa quy trình ETL (Extract - Transform - Load) bằng Airflow
+- Trực quan hóa insight kinh doanh qua dashboard
+
+**Phạm vi:** Dữ liệu đơn hàng, sản phẩm, khách hàng, thanh toán và đánh giá từ sàn Olist (~100k đơn hàng, giai đoạn 2016-2018).
+
+---
+
+## Kiến trúc hệ thống
 
 ```
-┌─────────────┐     ┌──────────┐     ┌──────────────┐     ┌───────────┐     ┌──────────────────┐
-│  Tiki API   │ --> │ Crawler  │ --> │ Raw Storage  │ --> │ Transform │ --> │  Data Warehouse   │
-│ (products,  │     │ (Python) │     │ (JSON/Stage) │     │ (Pandas)  │     │   (PostgreSQL)    │
-│  price)     │     └──────────┘     └──────────────┘     └───────────┘     └──────────────────┘
-└─────────────┘                                                                      │
-                                                                                      ▼
-                     ┌───────────────────────────────────────────┐          ┌──────────────┐
-                     │  Orchestration: Apache Airflow (daily DAG) │ <------> │  Dashboard   │
-                     └───────────────────────────────────────────┘          │  (Metabase)  │
-                                                                             └──────────────┘
+[Raw CSV - Olist Dataset]
+        ↓
+[Extract - Python/Pandas]
+        ↓
+[Transform - Clean, chuẩn hóa, join]
+        ↓
+[Load - PostgreSQL Data Warehouse]
+        ↓
+[Orchestration - Apache Airflow]
+        ↓
+[Visualization - Metabase / Power BI]
 ```
 
-*(Ảnh sơ đồ kiến trúc chi tiết: `docs/images/architecture.png`)*
+Toàn bộ hệ thống được containerize bằng **Docker Compose**, chạy đồng thời PostgreSQL, Airflow, và Metabase.
 
 ---
 
-## Tech Stack
+## Nguồn dữ liệu
 
-| Layer | Technology |
+**Dataset:** [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) (Kaggle)
+
+Bao gồm 9 bảng dữ liệu liên kết với nhau:
+
+| File | Mô tả |
 |---|---|
-| Language | Python 3.10 |
-| Crawling | Requests, BeautifulSoup |
-| Data Processing | Pandas |
+| `olist_orders_dataset.csv` | Thông tin đơn hàng, trạng thái, thời gian giao hàng |
+| `olist_order_items_dataset.csv` | Chi tiết sản phẩm trong từng đơn hàng, giá, phí ship |
+| `olist_order_payments_dataset.csv` | Thông tin thanh toán |
+| `olist_order_reviews_dataset.csv` | Đánh giá của khách hàng |
+| `olist_customers_dataset.csv` | Thông tin khách hàng |
+| `olist_products_dataset.csv` | Thông tin sản phẩm |
+| `olist_sellers_dataset.csv` | Thông tin người bán |
+| `olist_geolocation_dataset.csv` | Dữ liệu vị trí địa lý |
+| `product_category_name_translation.csv` | Dịch tên category sang tiếng Anh |
+
+> Dataset không được đính kèm trong repo do dung lượng lớn. Tải về từ link trên và giải nén vào thư mục `data/raw/` trước khi chạy pipeline.
+
+---
+
+## 🗄 Thiết kế Data Warehouse
+
+### Mô hình: Star Schema
+
+**Fact table:**
+- `fact_orders` — order_id, customer_id, product_id, seller_id, price, freight_value, payment_value, review_score, order_date...
+
+**Dimension tables:**
+- `dim_customer` — thông tin khách hàng, vị trí
+- `dim_product` — thông tin sản phẩm, category
+- `dim_seller` — thông tin người bán
+- `dim_date` — ngày, tháng, quý, năm (hỗ trợ phân tích theo thời gian)
+- `dim_payment` — phương thức thanh toán
+
+### ERD
+
+![erd](sql/erd.png)
+
+Chi tiết DDL: [`sql/schema.sql`](sql/schema.sql)
+
+---
+
+## Công nghệ sử dụng
+
+| Thành phần | Công nghệ |
+|---|---|
+| Ngôn ngữ | Python 3.x |
+| Xử lý dữ liệu | Pandas |
+| Database | PostgreSQL |
 | Orchestration | Apache Airflow |
-| Database / Warehouse | PostgreSQL |
 | Containerization | Docker, Docker Compose |
 | Visualization | Metabase |
-| Data Quality (optional) | Great Expectations |
 
 ---
 
-## Features
+## Cài đặt & Chạy project
 
-- [ ] Crawl dữ liệu giá, rating, review sản phẩm theo category từ Tiki API
-- [ ] Xử lý pagination và retry logic khi request thất bại
-- [ ] Data Warehouse thiết kế theo Star Schema
-- [ ] ETL pipeline tự động hóa với Airflow (chạy hàng ngày)
-- [ ] Data quality validation trước khi load vào warehouse
-- [ ] Dashboard trực quan hóa xu hướng giá theo thời gian
-- [ ] Đóng gói toàn bộ hệ thống bằng Docker Compose
-
----
-
-## Data Warehouse Schema
-
-*(Ảnh ERD: `docs/images/erd.png`)*
-
-**Fact table**
-
-`fact_price_history`
-| Column | Type | Description |
-|---|---|---|
-| price_id | SERIAL (PK) | |
-| product_id | FK → dim_product | |
-| date_id | FK → dim_date | |
-| price | NUMERIC | Giá tại thời điểm crawl |
-| discount_percent | NUMERIC | |
-| rating_snapshot | NUMERIC | Rating trung bình tại thời điểm crawl |
-
-**Dimension tables**
-
-`dim_product`
-| Column | Type | Description |
-|---|---|---|
-| product_id | SERIAL (PK) | |
-| name | TEXT | |
-| category_id | FK → dim_category | |
-| brand | TEXT | |
-| seller_id | FK → dim_seller | |
-
-`dim_category` — id, category_name, parent_category
-
-`dim_date` — date_id, full_date, day, month, quarter, year
-
-`dim_seller` — seller_id, seller_name, seller_type
-
----
-
-## How to Run
-
-### Prerequisites
-- Docker & Docker Compose
-- Python 3.10+
-- Git
-
-### 1. Clone repository
+### 1. Clone repo
 ```bash
-git clone https://github.com/yourusername/tiki-price-data-warehouse.git
-cd tiki-price-data-warehouse
+git clone https://github.com/<username>/olist-ecommerce-data-warehouse.git
+cd olist-ecommerce-data-warehouse
 ```
 
-### 2. Setup environment
+### 2. Tải dataset
+Tải dataset từ [Kaggle](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce), giải nén và copy các file CSV vào `data/raw/`
+
+### 3. Cài đặt môi trường
 ```bash
 python -m venv venv
-source venv/bin/activate      # Windows: venv\Scripts\activate
+source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Start infrastructure (PostgreSQL + Airflow + Metabase)
+### 4. Tạo file cấu hình
+```bash
+cp .env.example .env
+# chỉnh sửa .env với thông tin DB của bạn
+```
+
+### 5. Khởi chạy toàn bộ hệ thống bằng Docker
 ```bash
 docker-compose up -d
 ```
 
-### 4. Initialize database schema
+### 6. Chạy ETL thủ công (nếu không dùng Airflow)
 ```bash
-psql -h localhost -U postgres -d tiki_dw -f sql/schema.sql
+python etl/extract.py
+python etl/transform.py
+python etl/load.py
 ```
 
-### 5. Run crawler manually (test)
-```bash
-python crawler/crawl_products.py --category dien-thoai
-```
-
-### 6. Trigger Airflow DAG
-- Truy cập Airflow UI tại `http://localhost:8080`
-- Bật DAG `tiki_etl_pipeline` để chạy tự động theo lịch
-
-### 7. View dashboard
-- Truy cập Metabase tại `http://localhost:3000`
-- Kết nối tới PostgreSQL (`tiki_dw`) để xem báo cáo
+### 7. Truy cập các dịch vụ
+- Airflow UI: `http://localhost:8080`
+- Metabase: `http://localhost:3000`
+- PostgreSQL: `localhost:5432`
 
 ---
 
-## Sample Results
+## Kết quả & Dashboard
 
-*(Điền sau khi có dữ liệu thật)*
+*(Cập nhật sau khi hoàn thành)*
 
-- Số lượng sản phẩm đã crawl: `___`
-- Khoảng thời gian theo dõi: `___`
-- Insight nổi bật: `___` (VD: "giá điện thoại giảm mạnh nhất vào cuối tháng")
+- Tổng số bản ghi đã xử lý: ...
+- Insight nổi bật: ...
 
-*(Screenshot dashboard: `docs/images/dashboard.png`)*
-
----
-
-## Project Structure
-
-```
-tiki-price-data-warehouse/
-├── dags/                   # Airflow DAGs
-│   └── tiki_etl_dag.py
-├── crawler/                # Scripts crawl dữ liệu từ Tiki API
-│   └── crawl_products.py
-├── etl/                    # Transform & load scripts
-│   ├── transform.py
-│   └── load.py
-├── sql/                    # DDL scripts, schema
-│   └── schema.sql
-├── docs/
-│   └── images/
-├── docker-compose.yml
-├── requirements.txt
-└── README.md
-```
+![dashboard](dashboard/screenshots/overview.png)
 
 ---
 
-## Challenges & Learnings
+## Khó khăn & Giải pháp
 
-*(Điền sau khi làm xong, ví dụ:)*
-- Xử lý anti-bot / rate limiting khi crawl số lượng lớn request
-- Thiết kế schema sao cho tối ưu cho truy vấn phân tích theo thời gian
-- Debug Airflow DAG khi task phụ thuộc lẫn nhau
+*(Cập nhật trong quá trình làm)*
 
----
-
-## Future Improvements
-
-- [ ] Mở rộng crawl thêm Shopee/Lazada để so sánh giá đa sàn
-- [ ] Chuyển từ batch sang real-time streaming (Kafka)
-- [ ] Thêm model dự đoán xu hướng giá (time series forecasting)
-- [ ] Thêm alerting khi phát hiện giá giảm bất thường
+| Khó khăn | Giải pháp |
+|---|---|
+| ... | ... |
 
 ---
 
-## License
+## Hướng phát triển tiếp theo
 
-This project is licensed under the MIT License.
+- Mở rộng crawl thêm dữ liệu real-time từ sàn TMĐT Việt Nam (Tiki, Shopee)
+- Chuyển từ batch sang streaming pipeline (Kafka)
+- Thêm model dự đoán doanh thu / churn khách hàng
+
+---
+
+## Tác giả
+
+**[Tên bạn]**
+- Email: ...
+- LinkedIn: ...
+- Portfolio: ...
