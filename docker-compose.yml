@@ -1,0 +1,122 @@
+version: '3.8'
+
+# ============================================================================
+# docker-compose.yml
+# Gộp toàn bộ hệ thống: PostgreSQL (warehouse) + Airflow (orchestration)
+# + Metabase (visualization) chạy cùng lúc bằng 1 lệnh: docker-compose up
+# ============================================================================
+
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.9.3
+  environment:
+    &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-db/airflow
+    AIRFLOW__CORE__FERNET_KEY: ''
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth'
+    # Biến môi trường để DAG kết nối được vào warehouse (dùng tên service, không phải localhost)
+    WAREHOUSE_DB_HOST: warehouse-db
+    WAREHOUSE_DB_PORT: 5432
+    WAREHOUSE_DB_NAME: olist_warehouse
+    WAREHOUSE_DB_USER: admin
+    WAREHOUSE_DB_PASSWORD: admin123
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./etl:/opt/airflow/dags/etl          # để DAG import được extract/transform/load
+    - ./data:/opt/airflow/data
+    - airflow-logs:/opt/airflow/logs
+  depends_on:
+    - airflow-db
+
+services:
+
+  # --------------------------------------------------------------------------
+  # 1. Database chứa Data Warehouse (Olist star schema)
+  # --------------------------------------------------------------------------
+  warehouse-db:
+    image: postgres:16
+    container_name: olist-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin123
+      POSTGRES_DB: olist_warehouse
+    ports:
+      - "5432:5432"
+    volumes:
+      - warehouse-data:/var/lib/postgresql/data
+      - ./sql:/docker-entrypoint-initdb.d   # tự động chạy schema.sql khi khởi tạo lần đầu
+
+  # --------------------------------------------------------------------------
+  # 2. Database riêng cho metadata của Airflow (KHÔNG chung với warehouse)
+  # --------------------------------------------------------------------------
+  airflow-db:
+    image: postgres:16
+    container_name: airflow-metadata-db
+    restart: always
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-db-data:/var/lib/postgresql/data
+
+  # --------------------------------------------------------------------------
+  # 3. Airflow init - tạo user admin, chạy migration DB (chỉ chạy 1 lần rồi thoát)
+  # --------------------------------------------------------------------------
+  airflow-init:
+    <<: *airflow-common
+    container_name: airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username admin \
+          --password admin \
+          --firstname Admin \
+          --lastname User \
+          --role Admin \
+          --email admin@example.com || true
+
+  # --------------------------------------------------------------------------
+  # 4. Airflow Webserver (giao diện quản lý DAG)
+  # --------------------------------------------------------------------------
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: airflow-webserver
+    command: webserver
+    ports:
+      - "8080:8080"
+    depends_on:
+      - airflow-init
+
+  # --------------------------------------------------------------------------
+  # 5. Airflow Scheduler (chạy lịch DAG thực tế)
+  # --------------------------------------------------------------------------
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: airflow-scheduler
+    command: scheduler
+    depends_on:
+      - airflow-init
+
+  # --------------------------------------------------------------------------
+  # 6. Metabase (dashboard/visualization)
+  # --------------------------------------------------------------------------
+  metabase:
+    image: metabase/metabase
+    container_name: olist-metabase
+    restart: always
+    ports:
+      - "3000:3000"
+    depends_on:
+      - warehouse-db
+
+volumes:
+  warehouse-data:
+  airflow-db-data:
+  airflow-logs:
