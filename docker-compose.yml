@@ -25,7 +25,7 @@ x-airflow-common: &airflow-common
   volumes:
     - ./dags:/opt/airflow/dags
     - ./etl:/opt/airflow/dags/etl          # để DAG import được extract/transform/load
-    - ./data:/opt/airflow/data
+    - ./data:/opt/airflow/dags/data         # khớp với đường dẫn tương đối "etl/../data/raw" trong extract.py
     - airflow-logs:/opt/airflow/logs
   depends_on:
     - airflow-db
@@ -113,6 +113,8 @@ services:
     restart: always
     ports:
       - "3000:3000"
+    volumes:
+      - metabase-data:/metabase.db   # persist setup, không bị mất khi container bị xóa/tạo lại
     depends_on:
       - warehouse-db
 
@@ -120,3 +122,4 @@ volumes:
   warehouse-data:
   airflow-db-data:
   airflow-logs:
+  metabase-data:
