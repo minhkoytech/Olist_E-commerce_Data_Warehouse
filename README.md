@@ -153,24 +153,25 @@ python etl/load.py
 
 ---
 
-## Kết quả & Dashboard
+##  Kết quả & Dashboard
 
-*(Cập nhật sau khi hoàn thành)*
+- Đã xử lý và load thành công **112,650 bản ghi đơn hàng** vào Data Warehouse
+- Dữ liệu trải dài từ **09/2016 đến 12/2018**, bao gồm 99,441 khách hàng, 32,951 sản phẩm, 3,095 người bán
 
-- Tổng số bản ghi đã xử lý: ...
-- Insight nổi bật: ...
+**Insight nổi bật:**
+- [Điền insight bạn thấy từ biểu đồ, VD: "Doanh thu tăng mạnh nhất vào quý 4/2017"]
+- [VD: "Category X có số lượng đơn hàng cao nhất"]
+- [VD: "Đơn hàng giao trễ có review score trung bình thấp hơn X điểm so với đúng hạn"]
 
 ![dashboard](dashboard/screenshots/overview.png)
 
----
-
-## Khó khăn & Giải pháp
-
-*(Cập nhật trong quá trình làm)*
+##  Khó khăn & Giải pháp
 
 | Khó khăn | Giải pháp |
 |---|---|
-| ... | ... |
+| Tên cột trong `schema.sql` lệch với tên cột thực tế trong code Python (VD: `order_delivered_timestamp` vs `order_delivered_customer_date`) | Đối chiếu lại đúng tên cột gốc từ dataset trước khi viết DDL, sửa schema cho khớp |
+| Máy có nhiều phiên bản Python (3.11 và 3.12) gây lỗi `ModuleNotFoundError` dù đã cài thư viện | Luôn cài đặt và chạy bằng đúng 1 đường dẫn Python cố định (`& "C:\Program Files\Python312\python.exe"`) |
+| 1 order có thể có nhiều lần thanh toán (trả góp) trong khi `fact_orders` ở granularity order_item | Tách riêng `dim_payment` (chi tiết từng lần) và tổng hợp `payment_aggregated` (theo order_id) để linh hoạt khi phân tích |
 
 ---
 
