@@ -159,9 +159,6 @@ python etl/load.py
 - Dữ liệu trải dài từ **09/2016 đến 12/2018**, bao gồm 99,441 khách hàng, 32,951 sản phẩm, 3,095 người bán
 
 **Insight nổi bật:**
-- [Điền insight bạn thấy từ biểu đồ, VD: "Doanh thu tăng mạnh nhất vào quý 4/2017"]
-- [VD: "Category X có số lượng đơn hàng cao nhất"]
-- [VD: "Đơn hàng giao trễ có review score trung bình thấp hơn X điểm so với đúng hạn"]
 
 ![dashboard](dashboard/screenshots/overview.png)
 
