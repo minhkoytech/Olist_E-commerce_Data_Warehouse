@@ -100,7 +100,7 @@ def build_dim_seller(sellers_df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ----------------------------------------------------------------------------
-# 4. dim_payment (aggregate theo order_id)
+# 4. dim_payment (1 dòng = 1 lần thanh toán)
 # ----------------------------------------------------------------------------
 
 def build_dim_payment(order_payments_df: pd.DataFrame) -> pd.DataFrame:
@@ -114,19 +114,6 @@ def build_dim_payment(order_payments_df: pd.DataFrame) -> pd.DataFrame:
 
     logger.info(f"dim_payment: {len(df)} dòng sau khi clean")
     return df[["order_id", "payment_sequential", "payment_type", "payment_installments", "payment_value"]]
-
-
-def aggregate_payment_by_order(order_payments_df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Tính tổng payment_value theo order_id, dùng để join vào fact_orders
-    (vì 1 order có thể có nhiều dòng payment do trả góp).
-    """
-    agg = (
-        order_payments_df.groupby("order_id")
-        .agg(total_payment_value=("payment_value", "sum"))
-        .reset_index()
-    )
-    return agg
 
 
 # ----------------------------------------------------------------------------
@@ -251,7 +238,6 @@ def transform_all(dataframes: dict) -> dict:
 
     if "order_payments" in dataframes:
         result["dim_payment"] = build_dim_payment(dataframes["order_payments"])
-        result["payment_aggregated"] = aggregate_payment_by_order(dataframes["order_payments"])
     else:
         logger.warning("Không có order_payments, bỏ qua dim_payment")
 

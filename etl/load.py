@@ -7,6 +7,9 @@ theo đúng thứ tự: dimension trước, fact sau (vì fact có FK trỏ tớ
 Cần map dim_customer.customer_id -> customer_key trước khi insert fact_orders
 (vì fact_orders lưu surrogate key, không lưu thẳng natural key).
 
+Chạy lại bao nhiêu lần cũng ra cùng kết quả: mỗi lần load xóa dữ liệu cũ rồi nạp lại
+toàn bộ trong 1 transaction. Nếu lỗi giữa chừng, dữ liệu của lần trước vẫn còn nguyên.
+
 Chạy độc lập để test toàn bộ pipeline (extract -> transform -> load):
     python etl/load.py
 """
@@ -14,7 +17,8 @@ Chạy độc lập để test toàn bộ pipeline (extract -> transform -> load
 import os
 import logging
 import pandas as pd
-from sqlalchemy import create_engine
+from dotenv import load_dotenv
+from sqlalchemy import create_engine, text
 
 from extract import extract_all, validate_extracted_data
 from transform import transform_all
@@ -23,9 +27,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 # ----------------------------------------------------------------------------
-# Cấu hình kết nối DB — đọc từ biến môi trường, có giá trị mặc định khớp với
-# container Docker đã tạo ở bước trước (olist-postgres)
+# Cấu hình kết nối DB — đọc từ biến môi trường hoặc file .env (xem .env.example),
+# có giá trị mặc định khớp với container Docker (olist-postgres)
 # ----------------------------------------------------------------------------
+
+load_dotenv()  # không ghi đè biến đã có sẵn, nên trong Airflow vẫn dùng giá trị của compose
 
 DB_USER = os.getenv("DB_USER", "admin")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "admin123")
@@ -42,17 +48,17 @@ def get_engine():
 
 
 # ----------------------------------------------------------------------------
-# Load từng dimension table (dùng to_sql với if_exists='append')
+# Load từng bảng (dùng to_sql với if_exists='append')
 # ----------------------------------------------------------------------------
 
-def load_dimension(df: pd.DataFrame, table_name: str, engine) -> None:
+def load_table(df: pd.DataFrame, table_name: str, conn) -> None:
     """
-    Insert 1 DataFrame vào 1 bảng dimension.
+    Insert 1 DataFrame vào 1 bảng (dimension hoặc fact).
     Dùng if_exists='append' vì bảng đã được tạo sẵn bởi schema.sql
     (append thay vì replace để giữ nguyên cấu trúc PRIMARY KEY, INDEX đã tạo).
     """
     try:
-        df.to_sql(table_name, engine, if_exists="append", index=False, method="multi", chunksize=1000)
+        df.to_sql(table_name, conn, if_exists="append", index=False, method="multi", chunksize=1000)
         logger.info(f"Load thành công {len(df)} dòng vào bảng '{table_name}'")
     except Exception as e:
         logger.error(f"Lỗi khi load bảng '{table_name}': {e}")
@@ -63,7 +69,7 @@ def load_dimension(df: pd.DataFrame, table_name: str, engine) -> None:
 # Map natural key -> surrogate key (đọc lại từ DB sau khi đã insert dimension)
 # ----------------------------------------------------------------------------
 
-def get_key_mapping(engine, table_name: str, key_column: str, natural_key_column: str) -> pd.DataFrame:
+def get_key_mapping(conn, table_name: str, key_column: str, natural_key_column: str) -> pd.DataFrame:
     """
     Đọc lại bảng dimension vừa insert để lấy mapping:
         natural_key (VD: customer_id) -> surrogate key (VD: customer_key)
@@ -72,11 +78,11 @@ def get_key_mapping(engine, table_name: str, key_column: str, natural_key_column
     natural key (VARCHAR) để tối ưu join.
     """
     query = f"SELECT {key_column}, {natural_key_column} FROM {table_name}"
-    mapping_df = pd.read_sql(query, engine)
+    mapping_df = pd.read_sql(text(query), conn)
     return mapping_df
 
 
-def map_fact_keys(fact_df: pd.DataFrame, engine) -> pd.DataFrame:
+def map_fact_keys(fact_df: pd.DataFrame, conn) -> pd.DataFrame:
     """
     Join fact_orders với các bảng mapping key để thay natural key
     bằng surrogate key trước khi insert.
@@ -84,15 +90,15 @@ def map_fact_keys(fact_df: pd.DataFrame, engine) -> pd.DataFrame:
     fact = fact_df.copy()
 
     # --- customer_id -> customer_key ---
-    customer_map = get_key_mapping(engine, "dim_customer", "customer_key", "customer_id")
+    customer_map = get_key_mapping(conn, "dim_customer", "customer_key", "customer_id")
     fact = fact.merge(customer_map, on="customer_id", how="left")
 
     # --- product_id -> product_key ---
-    product_map = get_key_mapping(engine, "dim_product", "product_key", "product_id")
+    product_map = get_key_mapping(conn, "dim_product", "product_key", "product_id")
     fact = fact.merge(product_map, on="product_id", how="left")
 
     # --- seller_id -> seller_key ---
-    seller_map = get_key_mapping(engine, "dim_seller", "seller_key", "seller_id")
+    seller_map = get_key_mapping(conn, "dim_seller", "seller_key", "seller_id")
     fact = fact.merge(seller_map, on="seller_id", how="left")
 
     missing_customer = fact["customer_key"].isna().sum()
@@ -119,26 +125,30 @@ def map_fact_keys(fact_df: pd.DataFrame, engine) -> pd.DataFrame:
 # Orchestration: load toàn bộ theo đúng thứ tự
 # ----------------------------------------------------------------------------
 
+TABLES = ["fact_orders", "dim_customer", "dim_product", "dim_seller", "dim_date", "dim_payment"]
+
+
 def load_all(transformed: dict, engine) -> None:
     """
-    Load theo đúng thứ tự bắt buộc:
+    Nạp lại toàn bộ warehouse trong 1 transaction, theo đúng thứ tự bắt buộc:
+    0. Xóa dữ liệu của lần chạy trước (nguồn là bộ CSV tĩnh nên nạp lại toàn bộ là đủ)
     1. Dimension tables trước (không phụ thuộc bảng nào khác)
     2. fact_orders sau cùng (cần map surrogate key từ dimension đã load)
+
+    engine.begin() commit khi xong hết và rollback nếu có lỗi, nên người đọc không bao giờ
+    thấy dữ liệu nạp dở. Đổi lại, TRUNCATE khóa bảng: dashboard phải chờ tới khi load xong.
     """
-    # --- 1. Load dimension tables ---
-    load_dimension(transformed["dim_customer"], "dim_customer", engine)
-    load_dimension(transformed["dim_product"], "dim_product", engine)
-    load_dimension(transformed["dim_seller"], "dim_seller", engine)
-    load_dimension(transformed["dim_date"], "dim_date", engine)
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY"))
 
-    if "dim_payment" in transformed:
-        load_dimension(transformed["dim_payment"], "dim_payment", engine)
+        # --- 1. Load dimension tables ---
+        for table in ["dim_customer", "dim_product", "dim_seller", "dim_date", "dim_payment"]:
+            if table in transformed:
+                load_table(transformed[table], table, conn)
 
-    # --- 2. Map surrogate key cho fact_orders rồi mới load ---
-    logger.info("Đang map surrogate key cho fact_orders...")
-    fact_ready = map_fact_keys(transformed["fact_orders"], engine)
-
-    load_dimension(fact_ready, "fact_orders", engine)  # dùng chung hàm vì logic to_sql giống nhau
+        # --- 2. Map surrogate key cho fact_orders rồi mới load ---
+        logger.info("Đang map surrogate key cho fact_orders...")
+        load_table(map_fact_keys(transformed["fact_orders"], conn), "fact_orders", conn)
 
     logger.info("Hoàn tất load toàn bộ dữ liệu vào Data Warehouse!")
 

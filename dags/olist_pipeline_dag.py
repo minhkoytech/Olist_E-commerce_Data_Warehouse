@@ -97,6 +97,7 @@ with DAG(
     start_date=datetime(2024, 1, 1),
     schedule_interval="@daily",   # chạy mỗi ngày 1 lần; đổi thành None nếu chỉ muốn chạy thủ công
     catchup=False,                # không backfill các ngày trong quá khứ
+    max_active_runs=1,            # mỗi lần chạy nạp lại toàn bộ warehouse, nên không chạy chồng
     tags=["olist", "etl", "data-warehouse"],
 ) as dag:
 

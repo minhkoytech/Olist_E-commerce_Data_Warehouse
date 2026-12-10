@@ -69,7 +69,7 @@ CREATE INDEX idx_dim_seller_seller_id ON dim_seller(seller_id);
 
 -- ----------------------------------------------------------------------------
 -- dim_payment: phương thức thanh toán
--- Nguồn: olist_order_payments_dataset.csv (tổng hợp theo order_id)
+-- Nguồn: olist_order_payments_dataset.csv
 -- Vì 1 order có thể có nhiều payment record (trả góp nhiều lần),
 -- bảng này lưu ở granularity "1 dòng = 1 lần thanh toán"
 -- ----------------------------------------------------------------------------
@@ -96,7 +96,7 @@ CREATE TABLE dim_date (
     month_name              VARCHAR(20),
     quarter                 INT,
     year                    INT,
-    day_of_week             INT,                     -- 0 = Chủ nhật, 1 = Thứ 2...
+    day_of_week             INT,                     -- 0 = Thứ 2, ..., 6 = Chủ nhật
     day_name                VARCHAR(20),
     is_weekend              BOOLEAN
 );
@@ -162,10 +162,8 @@ CREATE INDEX idx_fact_orders_order_date_key ON fact_orders(order_date_key);
 --
 -- 3. dim_payment không join trực tiếp 1-1 vào fact_orders vì 1 order có thể
 --    có nhiều payment (trả góp) trong khi fact_orders ở granularity order_item.
---    => Có thể xử lý theo 2 hướng khi viết ETL:
---       a) Aggregate: tính tổng payment_value theo order_id rồi join vào fact
---       b) Giữ dim_payment là bảng riêng, join qua order_id khi cần phân tích
---       (Khuyến nghị dùng hướng a cho đơn giản, ghi rõ trade-off này trong README)
+--    => Giữ dim_payment là bảng riêng, join qua order_id khi cần phân tích. Phải gộp
+--       payment theo order_id trước khi join, nếu không tiền sẽ bị nhân theo số sản phẩm.
 --
 -- 4. dim_date được generate bằng script Python (xem etl/transform.py),
 --    không lấy trực tiếp từ Olist vì Olist không có bảng ngày tháng riêng.
