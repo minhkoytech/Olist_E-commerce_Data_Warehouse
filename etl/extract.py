@@ -31,6 +31,14 @@ FILES = {
 }
 
 
+# Mã bưu chính là mã số, không phải con số: để pandas tự đoán kiểu thì "01037" thành 1037,
+# mất số 0 ở đầu (24% khách hàng, toàn bộ khu vực São Paulo)
+ZIP_COLUMNS = {
+    "customers": {"customer_zip_code_prefix": str},
+    "sellers": {"seller_zip_code_prefix": str},
+}
+
+
 def extract_all() -> dict:
     """
     Đọc toàn bộ file CSV trong FILES, trả về dict:
@@ -49,7 +57,7 @@ def extract_all() -> dict:
             continue
 
         try:
-            df = pd.read_csv(filepath)
+            df = pd.read_csv(filepath, dtype=ZIP_COLUMNS.get(key))
             dataframes[key] = df
             logger.info(f"Đọc '{key}' thành công: {df.shape[0]} dòng, {df.shape[1]} cột")
         except Exception as e:
