@@ -1,188 +1,189 @@
 # Olist E-commerce Data Warehouse
 
-> Thiết kế và triển khai Data Warehouse cho hệ thống phân tích đơn hàng thương mại điện tử, sử dụng dữ liệu thật từ sàn Olist (Brazil). Xây dựng pipeline ETL tự động, orchestrate bằng Airflow, containerize bằng Docker.
+> Data Warehouse theo mô hình Star Schema cho dữ liệu đơn hàng thật của sàn thương mại điện tử
+> Olist (Brazil): ETL bằng Python, Airflow chạy hằng ngày, PostgreSQL lưu trữ, Metabase vẽ
+> dashboard. Toàn bộ chạy bằng một lệnh Docker Compose.
 
-![architecture](docs/architecture.png)
+![Dashboard Metabase](dashboard/screenshots/overview.png)
 
----
+*Các cột "total_orders" trong ảnh đếm số sản phẩm (dòng của `fact_orders`), không phải số đơn.
+Số liệu theo đơn nằm ở mục [Kết quả](#kết-quả).*
 
-## Mục lục
-- [Giới thiệu](#-giới-thiệu)
-- [Kiến trúc hệ thống](#-kiến-trúc-hệ-thống)
-- [Nguồn dữ liệu](#-nguồn-dữ-liệu)
-- [Thiết kế Data Warehouse](#-thiết-kế-data-warehouse)
-- [Công nghệ sử dụng](#-công-nghệ-sử-dụng)
-- [Cài đặt & Chạy project](#-cài-đặt--chạy-project)
-- [Kết quả & Dashboard](#-kết-quả--dashboard)
-- [Khó khăn & Giải pháp](#-khó-khăn--giải-pháp)
-- [Hướng phát triển tiếp theo](#-hướng-phát-triển-tiếp-theo)
-- [Tác giả](#-tác-giả)
+## Kết quả
 
----
+Pipeline nạp 112.650 sản phẩm thuộc 98.666 đơn hàng, đặt từ 09/2016 đến 09/2018, của 95.420
+khách hàng. Các câu truy vấn nằm trong [`queries/insights.sql`](queries/insights.sql).
 
-## Giới thiệu
+- **Giao trễ làm hỏng đánh giá.** Đơn giao trễ được trung bình 2,27 sao, đơn đúng hạn 4,29 sao.
+  Hơn một nửa số đơn trễ (53,8%) bị chấm 1 sao, so với 6,6% của đơn đúng hạn. Đơn trễ chỉ
+  chiếm 6,8%.
+- **Doanh thu phụ thuộc vào ít người bán.** 10% người bán lớn nhất (310 người) tạo ra 67,6%
+  doanh thu.
+- **Bán nhiều chưa chắc thu nhiều.** `bed_bath_table` bán được nhiều sản phẩm nhất (11.115),
+  nhưng `health_beauty` dẫn đầu doanh thu (9,3%) và `watches_gifts` đứng thứ hai (8,9%).
+- **Tháng 11/2017 cao nhất**, hơn 1 triệu BRL, tăng 52,1% so với tháng trước. Đây là tháng có
+  Black Friday.
+- **Khách ngoài bang São Paulo chờ lâu gấp 1,7 lần:** trung bình 15,3 ngày, so với 8,8 ngày.
 
-**Bối cảnh:** Các doanh nghiệp thương mại điện tử cần một hệ thống lưu trữ và phân tích dữ liệu tập trung để theo dõi đơn hàng, doanh thu, hành vi khách hàng, và hiệu suất người bán theo thời gian.
+Doanh thu là tổng giá sản phẩm (BRL), chưa gồm phí vận chuyển, tính trên mọi trạng thái đơn.
 
-**Mục tiêu project:**
-- Xây dựng Data Warehouse theo mô hình Star Schema từ dữ liệu giao dịch e-commerce thực tế
-- Tự động hóa quy trình ETL (Extract - Transform - Load) bằng Airflow
-- Trực quan hóa insight kinh doanh qua dashboard
+## Kiến trúc
 
-**Phạm vi:** Dữ liệu đơn hàng, sản phẩm, khách hàng, thanh toán và đánh giá từ sàn Olist (~100k đơn hàng, giai đoạn 2016-2018).
-
----
-
-## Kiến trúc hệ thống
-
-```
-[Raw CSV - Olist Dataset]
-        ↓
-[Extract - Python/Pandas]
-        ↓
-[Transform - Clean, chuẩn hóa, join]
-        ↓
-[Load - PostgreSQL Data Warehouse]
-        ↓
-[Orchestration - Apache Airflow]
-        ↓
-[Visualization - Metabase / Power BI]
+```mermaid
+flowchart LR
+    CSV["CSV của Olist<br/>data/raw"] --> E["extract.py<br/>đọc, kiểm tra đủ bảng"]
+    subgraph AF["Airflow: olist_pipeline_dag, hằng ngày"]
+        E --> T["transform.py<br/>làm sạch, dựng dim và fact"]
+        T --> L["load.py<br/>1 transaction"]
+    end
+    L --> DW[("PostgreSQL<br/>star schema")]
+    DW --> MB["Metabase<br/>dashboard"]
 ```
 
-Toàn bộ hệ thống được containerize bằng **Docker Compose**, chạy đồng thời PostgreSQL, Airflow, và Metabase.
-
----
-
-## Nguồn dữ liệu
-
-**Dataset:** [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) (Kaggle)
-
-Bao gồm 9 bảng dữ liệu liên kết với nhau:
-
-| File | Mô tả |
-|---|---|
-| `olist_orders_dataset.csv` | Thông tin đơn hàng, trạng thái, thời gian giao hàng |
-| `olist_order_items_dataset.csv` | Chi tiết sản phẩm trong từng đơn hàng, giá, phí ship |
-| `olist_order_payments_dataset.csv` | Thông tin thanh toán |
-| `olist_order_reviews_dataset.csv` | Đánh giá của khách hàng |
-| `olist_customers_dataset.csv` | Thông tin khách hàng |
-| `olist_products_dataset.csv` | Thông tin sản phẩm |
-| `olist_sellers_dataset.csv` | Thông tin người bán |
-| `olist_geolocation_dataset.csv` | Dữ liệu vị trí địa lý |
-| `product_category_name_translation.csv` | Dịch tên category sang tiếng Anh |
-
-> Dataset không được đính kèm trong repo do dung lượng lớn. Tải về từ link trên và giải nén vào thư mục `data/raw/` trước khi chạy pipeline.
-
----
+DAG có hai task: `extract` kiểm tra dữ liệu nguồn, rồi `transform_and_load` xử lý và nạp. Hai
+bước sau gộp làm một vì DataFrame hơn 100.000 dòng quá nặng để truyền qua XCom.
 
 ## Thiết kế Data Warehouse
 
-### Mô hình: Star Schema
+Mỗi dòng của `fact_orders` là **một sản phẩm trong một đơn hàng**.
 
-**Fact table:**
-- `fact_orders` — order_id, customer_id, product_id, seller_id, price, freight_value, payment_value, review_score, order_date...
+```mermaid
+erDiagram
+    dim_customer ||--o{ fact_orders : customer_key
+    dim_product  ||--o{ fact_orders : product_key
+    dim_seller   ||--o{ fact_orders : seller_key
+    dim_date     ||--o{ fact_orders : "order_date_key, delivered_date_key"
+    dim_payment  }o..o{ fact_orders : "order_id, không có khóa ngoại"
 
-**Dimension tables:**
-- `dim_customer` — thông tin khách hàng, vị trí
-- `dim_product` — thông tin sản phẩm, category
-- `dim_seller` — thông tin người bán
-- `dim_date` — ngày, tháng, quý, năm (hỗ trợ phân tích theo thời gian)
-- `dim_payment` — phương thức thanh toán
-
-### ERD
-
-![erd](sql/erd.png)
-
-Chi tiết DDL: [`sql/schema.sql`](sql/schema.sql)
-
----
-
-## Công nghệ sử dụng
-
-| Thành phần | Công nghệ |
-|---|---|
-| Ngôn ngữ | Python 3.x |
-| Xử lý dữ liệu | Pandas |
-| Database | PostgreSQL |
-| Orchestration | Apache Airflow |
-| Containerization | Docker, Docker Compose |
-| Visualization | Metabase |
-
----
-
-## Cài đặt & Chạy project
-
-### 1. Clone repo
-```bash
-git clone https://github.com/<username>/olist-ecommerce-data-warehouse.git
-cd olist-ecommerce-data-warehouse
+    fact_orders {
+        int order_item_key PK
+        varchar order_id
+        int order_item_id
+        int customer_key FK
+        int product_key FK
+        int seller_key FK
+        int order_date_key FK
+        int delivered_date_key FK
+        numeric price
+        numeric freight_value
+        smallint review_score
+        varchar order_status
+    }
+    dim_customer {
+        int customer_key PK
+        varchar customer_id
+        varchar customer_unique_id
+        varchar customer_city
+        varchar customer_state
+    }
+    dim_product {
+        int product_key PK
+        varchar product_id
+        varchar product_category_name_en
+    }
+    dim_seller {
+        int seller_key PK
+        varchar seller_id
+        varchar seller_state
+    }
+    dim_date {
+        int date_key PK
+        date full_date
+        int month
+        int quarter
+        int year
+    }
+    dim_payment {
+        int payment_key PK
+        varchar order_id
+        varchar payment_type
+        int payment_installments
+        numeric payment_value
+    }
 ```
 
-### 2. Tải dataset
-Tải dataset từ [Kaggle](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce), giải nén và copy các file CSV vào `data/raw/`
+Đầy đủ các cột: [`sql/schema.sql`](sql/schema.sql).
 
-### 3. Cài đặt môi trường
+- **Surrogate key** (`INT`) thay cho mã 32 ký tự của nguồn: join nhanh hơn, và warehouse không
+  phụ thuộc vào định dạng mã của hệ thống gốc.
+- **`dim_date` có hai vai trò:** ngày đặt và ngày giao.
+- **`dim_payment` không nối thẳng vào fact.** Một đơn có thể có nhiều lần thanh toán và nhiều
+  sản phẩm. Join trực tiếp qua `order_id` sẽ nhân tiền lên: 20,3 triệu BRL thay vì 16,0 triệu.
+  Phải gộp thanh toán theo đơn trước khi join. Đúng ra đây là một bảng fact thứ hai hơn là một
+  dimension.
+- **`customer_id` đổi theo từng đơn.** Muốn đếm người thật phải dùng `customer_unique_id`.
+
+## Chạy project
+
+Cần Docker với khoảng 4 GB RAM trống. Các cổng 3000, 5432 và 8080 phải chưa bị dùng.
+
+```bash
+git clone https://github.com/minhkoytech/Olist_E-commerce_Data_Warehouse.git
+cd Olist_E-commerce_Data_Warehouse
+docker compose up -d
+```
+
+1. Mở Airflow ở http://localhost:8080 (`admin` / `admin`) và bật `olist_pipeline_dag`. Lượt chạy
+   đầu tiên tự bắt đầu và mất khoảng 40 giây.
+2. Xem kết quả:
+
+   ```bash
+   docker compose exec warehouse-db psql -U admin -d olist_warehouse -f queries/insights.sql
+   ```
+
+3. Vẽ dashboard ở Metabase, http://localhost:3000. Khi được hỏi database, chọn PostgreSQL với
+   host `warehouse-db`, port `5432`, database `olist_warehouse`, user `admin`, password
+   `admin123`.
+
+Xóa tất cả, kể cả dữ liệu: `docker compose down -v`.
+
+Các mật khẩu này chỉ để chạy trên máy cá nhân, và mọi cổng chỉ mở cho `127.0.0.1`. Muốn đổi tài
+khoản warehouse, chép `.env.example` thành `.env` rồi sửa **trước** lần `docker compose up` đầu
+tiên.
+
+<details>
+<summary>Chạy ETL bằng tay, không qua Airflow</summary>
+
+Cần Python 3.12, và `warehouse-db` đang chạy (`docker compose up -d warehouse-db`).
+
 ```bash
 python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
+source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+python etl/load.py              # extract, transform rồi load
 ```
 
-### 4. Tạo file cấu hình
-```bash
-cp .env.example .env
-# chỉnh sửa .env với thông tin DB của bạn
-```
+</details>
 
-### 5. Khởi chạy toàn bộ hệ thống bằng Docker
-```bash
-docker-compose up -d
-```
-
-### 6. Chạy ETL thủ công (nếu không dùng Airflow)
-```bash
-python etl/extract.py
-python etl/transform.py
-python etl/load.py
-```
-
-### 7. Truy cập các dịch vụ
-- Airflow UI: `http://localhost:8080`
-- Metabase: `http://localhost:3000`
-- PostgreSQL: `localhost:5432`
-
----
-
-##  Kết quả & Dashboard
-
-- Đã xử lý và load thành công **112,650 bản ghi đơn hàng** vào Data Warehouse
-- Dữ liệu trải dài từ **09/2016 đến 12/2018**, bao gồm 99,441 khách hàng, 32,951 sản phẩm, 3,095 người bán
-
-**Insight nổi bật:**
-
-![dashboard](dashboard/screenshots/overview.png)
-
-##  Khó khăn & Giải pháp
+## Khó khăn và giải pháp
 
 | Khó khăn | Giải pháp |
 |---|---|
-| Tên cột trong `schema.sql` lệch với tên cột thực tế trong code Python (VD: `order_delivered_timestamp` vs `order_delivered_customer_date`) | Đối chiếu lại đúng tên cột gốc từ dataset trước khi viết DDL, sửa schema cho khớp |
-| Máy có nhiều phiên bản Python (3.11 và 3.12) gây lỗi `ModuleNotFoundError` dù đã cài thư viện | Luôn cài đặt và chạy bằng đúng 1 đường dẫn Python cố định (`& "C:\Program Files\Python312\python.exe"`) |
-| 1 order có thể có nhiều lần thanh toán (trả góp) trong khi `fact_orders` ở granularity order_item | Tách riêng `dim_payment` (chi tiết từng lần) và tổng hợp `payment_aggregated` (theo order_id) để linh hoạt khi phân tích |
+| DAG chạy hằng ngày nhưng chỉ lần đầu thành công: các lần sau `append` trùng khóa và lỗi `UniqueViolation` | Xóa và nạp lại toàn bộ trong một transaction. Chạy lại bao nhiêu lần cũng ra cùng số dòng; nếu lỗi giữa chừng thì dữ liệu cũ vẫn còn nguyên |
+| pandas đọc mã bưu chính thành số, làm mất số 0 ở đầu của 23.995 khách hàng (24%), tất cả ở bang São Paulo | Khai báo kiểu chuỗi cho cột mã bưu chính ngay khi đọc CSV |
+| Một đơn có nhiều lần thanh toán, trong khi `fact_orders` có một dòng cho mỗi sản phẩm | Giữ thanh toán ở bảng riêng, gộp theo đơn trước khi join |
+| Một đơn có thể có nhiều đánh giá, join vào sẽ nhân số dòng | Chỉ giữ đánh giá mới nhất của mỗi đơn |
+| Tên cột trong `schema.sql` lệch với code Python | Đối chiếu với tên cột gốc của dataset trước khi viết DDL |
 
----
+## Giới hạn
 
-## Hướng phát triển tiếp theo
+- **Nạp lại toàn bộ mỗi lần.** Hợp với nguồn là một bộ CSV tĩnh chỉ mất khoảng 40 giây. Nguồn
+  lớn hoặc thay đổi liên tục sẽ cần nạp tăng dần (incremental).
+- **Dashboard phải chờ trong lúc nạp**, vì `TRUNCATE` khóa bảng.
+- **Dimension không lưu lịch sử** (SCD Type 1), và chưa có test tự động.
 
-- Mở rộng crawl thêm dữ liệu real-time từ sàn TMĐT Việt Nam (Tiki, Shopee)
-- Chuyển từ batch sang streaming pipeline (Kafka)
-- Thêm model dự đoán doanh thu / churn khách hàng
+Project tiếp theo của mình giải quyết những điểm này ở quy mô lớn hơn, với dữ liệu streaming,
+incremental và SCD Type 2:
+[Lakehouse Data Platform](https://github.com/minhkoytech/Lakehouse_Data_Platform).
 
----
+## Nguồn dữ liệu
+
+[Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
+trên Kaggle, giấy phép [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Các
+file CSV gốc có sẵn trong `data/raw/` (khoảng 120 MB), không chỉnh sửa. Pipeline dùng 8 trong 9
+file; `olist_geolocation_dataset.csv` chưa dùng tới.
 
 ## Tác giả
 
-**[Tên bạn]**
-- Email: ...
-- LinkedIn: ...
-- Portfolio: ...
+**Nông Minh Khôi** · [GitHub](https://github.com/minhkoytech) ·
+[LinkedIn](https://linkedin.com/in/minhkhoi4805) · minhkhoi4805@gmail.com
