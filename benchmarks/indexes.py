@@ -47,13 +47,18 @@ def explain(connection, query: str) -> tuple[float, str]:
 def main() -> None:
     with get_engine().connect() as connection, connection.begin() as transaction:
         connection.execute(text(f"DROP INDEX IF EXISTS {NAME}"))
-        connection.execute(text("ANALYZE fact_orders"))
+        connection.execute(text("ANALYZE fact_orders, dim_date"))
         before = {name: explain(connection, query) for name, query in QUERIES.items()}
         connection.execute(text(f"CREATE INDEX {NAME} ON fact_orders(delivered_date_key)"))
-        connection.execute(text("ANALYZE fact_orders"))
+        connection.execute(text("ANALYZE fact_orders, dim_date"))
         for name, query in QUERIES.items():
             (slow, old), (fast, new) = before[name], explain(connection, query)
             print(f"{name}: {slow:.2f} ms ({old}) -> {fast:.2f} ms ({new})")
+        # Mặc định Postgres coi đọc ngẫu nhiên đắt gấp 4 lần đọc tuần tự, như với đĩa quay.
+        connection.execute(text("SET LOCAL random_page_cost = 1.1"))
+        joined = "tháng 1/2018, lọc qua dim_date"
+        took, how = explain(connection, QUERIES[joined])
+        print(f"{joined}, random_page_cost = 1.1: {took:.2f} ms ({how})")
         size = connection.execute(text(f"SELECT pg_size_pretty(pg_relation_size('{NAME}'))")).scalar()
         print(f"index: {size}")
         transaction.rollback()
