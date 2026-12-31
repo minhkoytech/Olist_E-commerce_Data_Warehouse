@@ -135,10 +135,13 @@ CREATE TABLE fact_orders (
     order_estimated_delivery_date  TIMESTAMP,
 
     -- Metadata
-    loaded_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    loaded_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    -- Một dòng = một sản phẩm trong đơn. Join nhầm làm nhân dòng thì lần nạp sẽ lỗi, không âm thầm sai.
+    UNIQUE (order_id, order_item_id)
 );
 
-CREATE INDEX idx_fact_orders_order_id ON fact_orders(order_id);
+-- Index của UNIQUE ở trên bắt đầu bằng order_id nên tìm theo order_id cũng dùng được.
 CREATE INDEX idx_fact_orders_customer_key ON fact_orders(customer_key);
 CREATE INDEX idx_fact_orders_product_key ON fact_orders(product_key);
 CREATE INDEX idx_fact_orders_seller_key ON fact_orders(seller_key);

@@ -95,3 +95,11 @@ def test_no_two_indexes_cover_the_same_columns(engine):
     query = "SELECT indrelid::regclass, indkey::text FROM pg_index WHERE indrelid::regclass::text ~ '^(dim|fact)_'"
     found = rows(engine, query)
     assert len(found) == len(set(found))
+
+
+def test_the_database_refuses_a_repeated_item(engine, raw):
+    transformed = transform_all(raw)
+    fact = transformed["fact_orders"]
+    transformed["fact_orders"] = fact.iloc[[0, 0, 1, 2]]
+    with pytest.raises(IntegrityError, match="order_item_id"):
+        load_all(transformed, engine)
