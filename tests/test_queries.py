@@ -29,7 +29,8 @@ def test_insights_run(engine, raw):  # noqa: F811
 
 def test_window_functions(engine, raw):  # noqa: F811
     load_all(transform_all(raw), engine)
-    sellers, repeat = results(engine, "window_functions.sql")[:2]
+    sellers, repeat, monthly = results(engine, "window_functions.sql")
     assert [(row[0], row[1], row[2]) for row in sellers] == [("SP", 1, "s1"), ("RJ", 1, "s2")]
     # u1 mua hai đơn cách nhau 25 giờ. Đơn đầu có hai sản phẩm nhưng chỉ là một lần mua.
     assert repeat == [(1, 1, Decimal("100.0"), Decimal("1.0"), Decimal("0.0"))]
+    assert monthly == [(2018, 1, 35, 35, 35)]

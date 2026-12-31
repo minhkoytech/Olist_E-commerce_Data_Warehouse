@@ -48,3 +48,17 @@ SELECT COUNT(DISTINCT customer_unique_id)                            AS customer
                                                                      AS median_days_between,
        ROUND(100.0 * COUNT(*) FILTER (WHERE gap < INTERVAL '1 day') / COUNT(gap), 1) AS pct_within_a_day
 FROM gaps;
+
+\echo '3. Doanh thu cộng dồn từ đầu năm và trung bình 3 tháng gần nhất'
+WITH monthly AS (
+    SELECT d.year, d.month, SUM(f.price) AS revenue
+    FROM fact_orders f
+    JOIN dim_date d ON d.date_key = f.order_date_key
+    GROUP BY d.year, d.month
+)
+SELECT year, month, ROUND(revenue) AS revenue_brl,
+       ROUND(SUM(revenue) OVER (PARTITION BY year ORDER BY month)) AS year_to_date,
+       -- ROWS đếm dòng, không đếm tháng: tháng nào không có đơn thì không có dòng.
+       ROUND(AVG(revenue) OVER (ORDER BY year, month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)) AS avg_3_rows
+FROM monthly
+ORDER BY year, month;
