@@ -182,6 +182,18 @@ python etl/load.py              # extract, transform rồi load
 
 </details>
 
+## Test
+
+```bash
+pip install -r requirements-dev.txt
+ruff check . && pytest
+```
+
+Test dùng dữ liệu bịa nhỏ, có đủ các trường hợp khó: đơn có hai đánh giá, đơn chưa giao, sản phẩm không
+có tên loại. Phần nạp dữ liệu và truy vấn chạy trên PostgreSQL thật khi biến `OLIST_TEST_DB` trỏ tới một
+database trống. **Mọi bảng trong database đó sẽ bị xóa và tạo lại**, nên đừng trỏ vào warehouse. GitHub
+Actions chạy tất cả sau mỗi lần push.
+
 ## Khó khăn và giải pháp
 
 | Khó khăn | Giải pháp |
@@ -189,7 +201,8 @@ python etl/load.py              # extract, transform rồi load
 | DAG chạy hằng ngày nhưng chỉ lần đầu thành công: các lần sau `append` trùng khóa và lỗi `UniqueViolation` | Xóa và nạp lại toàn bộ trong một transaction. Chạy lại bao nhiêu lần cũng ra cùng số dòng; nếu lỗi giữa chừng thì dữ liệu cũ vẫn còn nguyên |
 | pandas đọc mã bưu chính thành số, làm mất số 0 ở đầu của 23.995 khách hàng (24%), tất cả ở bang São Paulo | Khai báo kiểu chuỗi cho cột mã bưu chính ngay khi đọc CSV |
 | Một đơn có nhiều lần thanh toán, trong khi `fact_orders` có một dòng cho mỗi sản phẩm | Giữ thanh toán ở bảng riêng, gộp theo đơn trước khi join |
-| Một đơn có thể có nhiều đánh giá, join vào sẽ nhân số dòng | Chỉ giữ đánh giá mới nhất của mỗi đơn |
+| Một đơn có thể có nhiều đánh giá, join vào sẽ nhân số dòng | Chỉ giữ đánh giá mới nhất của mỗi đơn. Ngày đánh giá không có giờ, nên 156 đơn có hai đánh giá cùng ngày phải xét thêm giờ trả lời; bản trước chọn sai điểm của 19 đơn |
+| Thiếu một file CSV thì pipeline chỉ cảnh báo rồi chạy tiếp. Vì mỗi lần nạp là thay toàn bộ, đánh giá hoặc thanh toán đang có sẽ bị xóa | Dừng pipeline khi thiếu hoặc không đọc được bất kỳ file nào |
 | Tên cột trong `schema.sql` lệch với code Python | Đối chiếu với tên cột gốc của dataset trước khi viết DDL |
 
 ## Giới hạn
@@ -197,7 +210,7 @@ python etl/load.py              # extract, transform rồi load
 - **Nạp lại toàn bộ mỗi lần.** Hợp với nguồn là một bộ CSV tĩnh chỉ mất khoảng 40 giây. Nguồn
   lớn hoặc thay đổi liên tục sẽ cần nạp tăng dần (incremental).
 - **Dashboard phải chờ trong lúc nạp**, vì `TRUNCATE` khóa bảng.
-- **Dimension không lưu lịch sử** (SCD Type 1), và chưa có test tự động.
+- **Dimension không lưu lịch sử** (SCD Type 1).
 
 Project tiếp theo của mình giải quyết những điểm này ở quy mô lớn hơn, với dữ liệu streaming,
 incremental và SCD Type 2:
