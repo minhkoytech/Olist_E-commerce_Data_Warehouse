@@ -123,15 +123,15 @@ def build_dim_payment(order_payments_df: pd.DataFrame) -> pd.DataFrame:
 def build_dim_date(orders_df: pd.DataFrame) -> pd.DataFrame:
     """
     Generate bảng ngày tháng phủ toàn bộ khoảng thời gian dataset có dữ liệu,
-    dựa vào min/max của order_purchase_timestamp (+ buffer vài ngày để chắc
-    chắn phủ luôn ngày giao hàng có thể trễ hơn ngày mua).
+    từ ngày đặt đầu tiên tới ngày đặt hoặc ngày giao cuối cùng, tùy ngày nào muộn hơn.
     """
-    orders_df = orders_df.copy()
-    orders_df["order_purchase_timestamp"] = pd.to_datetime(orders_df["order_purchase_timestamp"])
+    purchased = pd.to_datetime(orders_df["order_purchase_timestamp"])
+    delivered = pd.to_datetime(orders_df["order_delivered_customer_date"])
 
-    min_date = orders_df["order_purchase_timestamp"].min().normalize()
-    # Buffer 60 ngày để phủ luôn các ngày giao hàng trễ hơn ngày đặt
-    max_date = orders_df["order_purchase_timestamp"].max().normalize() + pd.Timedelta(days=60)
+    min_date = purchased.min().normalize()
+    # Lấy ngày giao thật thay vì cộng một số ngày cố định: giao trễ hơn số đó thì khóa ngoại
+    # sẽ chặn cả lần nạp.
+    max_date = pd.concat([purchased, delivered]).max().normalize()
 
     date_range = pd.date_range(start=min_date, end=max_date, freq="D")
 
