@@ -147,6 +147,8 @@ CREATE INDEX idx_fact_orders_customer_key ON fact_orders(customer_key);
 CREATE INDEX idx_fact_orders_product_key ON fact_orders(product_key);
 CREATE INDEX idx_fact_orders_seller_key ON fact_orders(seller_key);
 CREATE INDEX idx_fact_orders_order_date_key ON fact_orders(order_date_key);
+-- Đo trong benchmarks/indexes.py: nhanh khi lọc ít ngày, vô ích khi lọc cả năm.
+CREATE INDEX idx_fact_orders_delivered_date_key ON fact_orders(delivered_date_key);
 
 -- ============================================================================
 -- GHI CHÚ THIẾT KẾ (không phải code, chỉ để tham khảo khi làm README/báo cáo)

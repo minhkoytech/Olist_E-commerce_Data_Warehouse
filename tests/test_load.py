@@ -78,3 +78,14 @@ def test_joining_payments_without_grouping_them_multiplies_money(engine, raw):
     joined = "SELECT SUM(payment_value) FROM fact_orders JOIN dim_payment USING (order_id)"
     assert rows(engine, joined)[0][0] == 71
     assert rows(engine, "SELECT SUM(payment_value) FROM dim_payment")[0][0] == 38
+
+
+def test_every_foreign_key_has_an_index(engine):
+    """Postgres tự tạo index cho khóa chính và UNIQUE, nhưng không cho khóa ngoại."""
+    query = """
+        SELECT attname FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE contype = 'f' AND NOT EXISTS (
+            SELECT FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1]
+        )
+    """
+    assert rows(engine, query) == []
