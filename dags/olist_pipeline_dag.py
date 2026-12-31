@@ -70,8 +70,8 @@ def run_transform_and_load(**context):
     cùng 1 process, tránh chi phí serialize/deserialize DataFrame lớn.
     """
     from extract import extract_all
-    from transform import transform_all
     from load import get_engine, load_all
+    from transform import transform_all
 
     raw_data = extract_all()
     transformed_data = transform_all(raw_data)

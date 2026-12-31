@@ -14,13 +14,13 @@ Chạy độc lập để test toàn bộ pipeline (extract -> transform -> load
     python etl/load.py
 """
 
-import os
 import logging
+import os
+
 import pandas as pd
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
-
 from extract import extract_all, validate_extracted_data
+from sqlalchemy import create_engine, text
 from transform import transform_all
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")

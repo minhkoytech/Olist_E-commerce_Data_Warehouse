@@ -14,8 +14,8 @@ Chạy độc lập để test:
 """
 
 import logging
-import pandas as pd
 
+import pandas as pd
 from extract import extract_all, validate_extracted_data
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -241,7 +241,8 @@ def transform_all(dataframes: dict) -> dict:
     else:
         logger.warning("Không có order_payments, bỏ qua dim_payment")
 
-    reviews_df = dataframes.get("order_reviews", pd.DataFrame(columns=["order_id", "review_score", "review_creation_date"]))
+    no_reviews = pd.DataFrame(columns=["order_id", "review_score", "review_creation_date"])
+    reviews_df = dataframes.get("order_reviews", no_reviews)
     result["fact_orders"] = build_fact_orders(
         dataframes["orders"], dataframes["order_items"], reviews_df
     )

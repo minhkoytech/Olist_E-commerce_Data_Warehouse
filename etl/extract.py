@@ -8,8 +8,9 @@ Chạy độc lập để test:
     python etl/extract.py
 """
 
-import os
 import logging
+import os
+
 import pandas as pd
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
