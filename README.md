@@ -117,6 +117,29 @@ erDiagram
   dimension.
 - **`customer_id` đổi theo từng đơn.** Muốn đếm người thật phải dùng `customer_unique_id`.
 
+## Index
+
+Trong `fact_orders`, `delivered_date_key` từng là khóa ngoại duy nhất chưa có index. Đo trên 112.650 dòng
+([`benchmarks/indexes.py`](benchmarks/indexes.py), trung vị 15 lần):
+
+| Truy vấn | Số dòng khớp | Không index | Có index |
+|---|---:|---:|---:|
+| Đơn giao trong 1 ngày | 245 | 5,7 ms | 0,14 ms |
+| Đơn giao trong 1 tháng | 7.419 | 7,2 ms | 2,5 ms |
+| Đơn giao trong 1 năm | 63.070 | 11,7 ms | 12,2 ms |
+| Đơn giao trong 1 tháng, lọc qua `dim_date` | 7.419 | 13,1 ms | 12,8 ms |
+| Xóa 1 ngày khỏi `dim_date` | | 6,2 ms | 0,09 ms |
+
+- **Lọc càng ít dòng, index càng có ích.** Lấy hơn nửa bảng thì đọc thẳng cả bảng rẻ hơn, và Postgres tự
+  chọn như vậy dù có index.
+- **Lọc qua `dim_date` thì index bị bỏ qua**, vì Postgres coi đọc ngẫu nhiên đắt gấp 4 lần đọc tuần tự. Đặt
+  `random_page_cost = 1.1`, hợp với SSD, thì nó dùng index và chỉ còn 3 đến 5 ms.
+- **Khóa ngoại cũng cần index.** Xóa một dòng ở dimension thì Postgres phải tìm xem fact còn dòng nào trỏ
+  tới không.
+- **Ba index bị bỏ** vì trùng với index mà `UNIQUE` tự tạo.
+
+Ở cỡ dữ liệu này mọi câu đều chỉ mất vài mili giây, nên index chưa tạo khác biệt cho người dùng.
+
 ## Chạy project
 
 Cần Docker với khoảng 4 GB RAM trống. Các cổng 3000, 5432 và 8080 phải chưa bị dùng.
