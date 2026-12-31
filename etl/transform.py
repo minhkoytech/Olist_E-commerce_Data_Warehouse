@@ -172,15 +172,17 @@ def build_fact_orders(
     "1 dòng = 1 sản phẩm trong 1 đơn hàng".
 
     Lưu ý: 1 order có thể có nhiều review (hiếm khi xảy ra), ở đây lấy
-    review gần nhất (theo review_creation_date) để tránh nhân bản dòng fact.
+    review gần nhất (theo review_creation_date, rồi review_answer_timestamp vì cột đầu chỉ
+    có ngày, không có giờ) để tránh nhân bản dòng fact.
     """
     items = order_items_df.copy()
     orders = orders_df.copy()
     reviews = order_reviews_df.copy()
 
     # --- Xử lý reviews: nếu 1 order có nhiều review, giữ lại review mới nhất ---
-    reviews["review_creation_date"] = pd.to_datetime(reviews["review_creation_date"])
-    reviews = reviews.sort_values("review_creation_date").drop_duplicates(
+    newest = ["review_creation_date", "review_answer_timestamp"]
+    reviews[newest] = reviews[newest].apply(pd.to_datetime)
+    reviews = reviews.sort_values(newest).drop_duplicates(
         subset=["order_id"], keep="last"
     )
     reviews_slim = reviews[["order_id", "review_score"]]
@@ -241,7 +243,7 @@ def transform_all(dataframes: dict) -> dict:
     else:
         logger.warning("Không có order_payments, bỏ qua dim_payment")
 
-    no_reviews = pd.DataFrame(columns=["order_id", "review_score", "review_creation_date"])
+    no_reviews = pd.DataFrame(columns=["order_id", "review_score", "review_creation_date", "review_answer_timestamp"])
     reviews_df = dataframes.get("order_reviews", no_reviews)
     result["fact_orders"] = build_fact_orders(
         dataframes["orders"], dataframes["order_items"], reviews_df
