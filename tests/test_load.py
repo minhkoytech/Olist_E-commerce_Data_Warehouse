@@ -89,3 +89,9 @@ def test_every_foreign_key_has_an_index(engine):
         )
     """
     assert rows(engine, query) == []
+
+
+def test_no_two_indexes_cover_the_same_columns(engine):
+    query = "SELECT indrelid::regclass, indkey::text FROM pg_index WHERE indrelid::regclass::text ~ '^(dim|fact)_'"
+    found = rows(engine, query)
+    assert len(found) == len(set(found))

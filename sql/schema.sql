@@ -18,6 +18,7 @@ DROP TABLE IF EXISTS dim_payment CASCADE;
 
 -- ============================================================================
 -- DIMENSION TABLES
+-- Cột UNIQUE đã có sẵn index do Postgres tự tạo, nên không tạo thêm index cho mã gốc.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -32,8 +33,6 @@ CREATE TABLE dim_customer (
     customer_city           VARCHAR(100),
     customer_state          VARCHAR(2)
 );
-
-CREATE INDEX idx_dim_customer_customer_id ON dim_customer(customer_id);
 
 -- ----------------------------------------------------------------------------
 -- dim_product: thông tin sản phẩm
@@ -50,7 +49,6 @@ CREATE TABLE dim_product (
     product_width_cm        NUMERIC
 );
 
-CREATE INDEX idx_dim_product_product_id ON dim_product(product_id);
 CREATE INDEX idx_dim_product_category ON dim_product(product_category_name_en);
 
 -- ----------------------------------------------------------------------------
@@ -64,8 +62,6 @@ CREATE TABLE dim_seller (
     seller_city             VARCHAR(100),
     seller_state            VARCHAR(2)
 );
-
-CREATE INDEX idx_dim_seller_seller_id ON dim_seller(seller_id);
 
 -- ----------------------------------------------------------------------------
 -- dim_payment: phương thức thanh toán
