@@ -45,8 +45,8 @@ def extract_all() -> dict:
     Đọc toàn bộ file CSV trong FILES, trả về dict:
         { "orders": DataFrame, "order_items": DataFrame, ... }
 
-    Nếu 1 file không tồn tại, log cảnh báo và bỏ qua (không crash toàn bộ),
-    để dễ debug xem thiếu file nào.
+    Nếu 1 file không đọc được thì log lại và đọc tiếp, để một lần chạy thấy hết các file
+    có vấn đề. validate_extracted_data() sẽ dừng pipeline sau đó.
     """
     dataframes = {}
 
@@ -69,14 +69,13 @@ def extract_all() -> dict:
 
 def validate_extracted_data(dataframes: dict) -> bool:
     """
-    Kiểm tra nhanh xem các bảng quan trọng nhất đã có đủ chưa
-    (orders, order_items là 2 bảng bắt buộc phải có để build fact_orders).
+    Kiểm tra đã đọc được đủ các bảng chưa. Bảng nào cũng bắt buộc: mỗi lần nạp thay toàn bộ
+    dữ liệu cũ, nên nếu bỏ qua một file thiếu thì đánh giá hay thanh toán đang có sẽ bị xóa mất.
 
     Returns:
-        True nếu đủ dữ liệu tối thiểu để chạy transform, False nếu thiếu.
+        True nếu đủ mọi bảng, False nếu thiếu.
     """
-    required_keys = ["orders", "order_items", "customers", "products", "sellers"]
-    missing = [k for k in required_keys if k not in dataframes]
+    missing = [k for k in FILES if k not in dataframes]
 
     if missing:
         logger.error(f"Thiếu các bảng bắt buộc: {missing}. Kiểm tra lại thư mục data/raw/")

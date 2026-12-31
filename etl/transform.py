@@ -238,15 +238,9 @@ def transform_all(dataframes: dict) -> dict:
     result["dim_seller"] = build_dim_seller(dataframes["sellers"])
     result["dim_date"] = build_dim_date(dataframes["orders"])
 
-    if "order_payments" in dataframes:
-        result["dim_payment"] = build_dim_payment(dataframes["order_payments"])
-    else:
-        logger.warning("Không có order_payments, bỏ qua dim_payment")
-
-    no_reviews = pd.DataFrame(columns=["order_id", "review_score", "review_creation_date", "review_answer_timestamp"])
-    reviews_df = dataframes.get("order_reviews", no_reviews)
+    result["dim_payment"] = build_dim_payment(dataframes["order_payments"])
     result["fact_orders"] = build_fact_orders(
-        dataframes["orders"], dataframes["order_items"], reviews_df
+        dataframes["orders"], dataframes["order_items"], dataframes["order_reviews"]
     )
 
     return result
