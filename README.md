@@ -12,7 +12,8 @@ Số liệu theo đơn nằm ở mục [Kết quả](#kết-quả).*
 ## Kết quả
 
 Pipeline nạp 112.650 sản phẩm thuộc 98.666 đơn hàng, đặt từ 09/2016 đến 09/2018, của 95.420
-khách hàng. Các câu truy vấn nằm trong [`queries/insights.sql`](queries/insights.sql).
+khách hàng. Các câu truy vấn nằm trong [`queries/insights.sql`](queries/insights.sql) và
+[`queries/window_functions.sql`](queries/window_functions.sql).
 
 - **Giao trễ làm hỏng đánh giá.** Đơn giao trễ được trung bình 2,27 sao, đơn đúng hạn 4,29 sao.
   Hơn một nửa số đơn trễ (53,8%) bị chấm 1 sao, so với 6,6% của đơn đúng hạn. Đơn trễ chỉ
@@ -24,6 +25,9 @@ khách hàng. Các câu truy vấn nằm trong [`queries/insights.sql`](queries/
 - **Tháng 11/2017 cao nhất**, hơn 1 triệu BRL, tăng 52,1% so với tháng trước. Đây là tháng có
   Black Friday.
 - **Khách ngoài bang São Paulo chờ lâu gấp 1,7 lần:** trung bình 15,3 ngày, so với 8,8 ngày.
+- **Rất ít khách quay lại:** chỉ 3,1% mua lần thứ hai, khoảng cách trung vị giữa hai lần mua là 29 ngày.
+  Gần 30% số lần mua lại diễn ra trong vòng một ngày, giống tách đơn hơn là quay lại.
+- **Ở Rio de Janeiro, ba người bán lớn nhất chiếm 38,2% doanh thu của bang**, ở São Paulo chỉ 7,1%.
 
 Doanh thu là tổng giá sản phẩm (BRL), chưa gồm phí vận chuyển, tính trên mọi trạng thái đơn.
 
